@@ -28,7 +28,7 @@ Selection method (even split across diagnosis subtypes):
 
 If a subtype has fewer subjects than its share, the missing slots are left empty (not given to other subtypes), so the subset can be smaller than T.
 
-### Subset to BTI input
+### LLM outputs to BTI input (Subset)
 Aim: build BTI-RADS inputs (MRI + Medium) for the subset from the merged clean data.
 
 Script: [build_bti_input.py](./BTI/build_bti_input.py). Input subset: the 1106 file above. Output: `output/BTI/input_data/` (one row per study).
@@ -103,3 +103,65 @@ Script: [compare_bti.py](./BTI/compare_bti.py) `--version vN [--restrict-to v3]`
 - [x] Create pseudo data (4 cases, all fields filled) to test the workflow (Nov 5). Keep tests few: the server may flag test traffic and block us.
 - [x] Run on the real subset (78 studies, no failures) (consider contacting the maintainers before a large batch). [Save](../output/BTI/prediction/)
 - [x] Compare and analyse the BTI prediction with the radiological diagnosis (based on report). [Analysis](../output/BTI/analysis/) via [compare_bti.py](./BTI/compare_bti.py) (groups from `lesion_category.py`)
+
+
+## VLM pipeline
+Aim: a VLM reads 2D slices through the largest cross-section of each tumour and describes the [imaging features](./vision_model/medgemma_pilot/feature_prompts_v2.yaml).
+
+Steps: segment lesions -> make 2D crops -> run the VLM.
+
+### 1. Segmentation (local, SlicerNNInteractive_BT)
+Tool: `/Users/xinyi/Documents/github/SlicerNNInteractive_BT/` (3D Slicer plugin). Segment directly on the source data. Masks are saved next to the images, so nothing is copied yet.
+
+**Paths in the plugin** ("Data paths & subject" panel):
+- **Data root** = the source data, e.g. `/Volumes/SanDisk/BONE-AI/tmp_sorted_data` (Ubuntu: `/media/$USER/SanDisk/BONE-AI/tmp_sorted_data`).
+- **Subset CSV** = `output/subset/subset_waterfill_filtered1106-15pct.csv`. Only the subjects in this file (column `subject_code` or `subject`) are listed. Leave empty to list all subjects.
+- **Clinical CSV** = see below.
+
+Then pick a subject, a study, and "Load selected subject / study". No symlinks or copies are needed (symlinks do not work on exFAT/FAT drives).
+
+- Masks are saved by the plugin as `<subject>/<study>/segmentation_history/segs/<scan>_seg.nii.gz` (first save) or `review/<timestamp>/segs/...` (review). Preprocessing finds them there.
+- Keep the drive mounted while segmenting.
+
+**Clinical CSV (patient info panel in Slicer).** One row per subject; the plugin shows age, gender, symptoms, history of neoplasm, suspected metastasis, skeletal location, location within bone. The old `output/subset_data/20pct/combined_clinical_info_batches1_to_4.csv` lacks these fields for 4 subset subjects and has a few outdated values. Use the rebuilt file instead:
+```bash
+python3 working/clinical_info/slicer_clinical_csv.py \
+    output/merged_data/kira-1104-combined_dataset.filtered.csv \
+    output/subset_data/20pct/combined_clinical_info_batches1_to_4.csv \
+    output/clinical_info/slicer_clinical_info_1106-15pct.csv \
+    output/subset/subset_waterfill_filtered1106-15pct.csv
+```
+Output: [slicer_clinical_info_1106-15pct.csv](../output/clinical_info/slicer_clinical_info_1106-15pct.csv). In Slicer set **Clinical CSV** to it. Age and gender come from the old file (DICOM header); the other fields come from the merged data (with manual fixes).
+
+### 2. Subset preprocess (2D crops)
+Preprocess and the VLM run on the server, so the data must get there. Copy **only what is needed**: for each scan with a mask, the image and the mask (not the whole subject folder). Do it once, and re-run only when masks change.
+
+**2a. Build the small subset (local, drive mounted).** Script: [make_subset.py](./vision_model/preprocess/make_subset.py)
+```bash
+uv run python working/vision_model/preprocess/make_subset.py \
+    --data-root /Volumes/SanDisk/BONE-AI/tmp_sorted_data \
+    --subset-csv output/subset/subset_waterfill_filtered1106-15pct.csv \
+    --out-root output/subset_data/<name> --dry-run   # drop --dry-run to copy
+rsync -avP output/subset_data/<name>/ <server>:/projects/prjs1779/BONE-AI/subset_data/<name>/
+```
+Same folder layout as the source. `--dry-run` shows the number of scans and total size first.
+
+**2b. Make the crops (server).** Script: [run.py](./vision_model/preprocess/run.py) ([README](./vision_model/preprocess/README.md)), job: [preprocess.sh](./vision_model/preprocess/jobs/preprocess.sh) (set `DATA_ROOT` to the subset folder).
+```bash
+uv run python working/vision_model/preprocess/run.py \
+    --data-root <subset folder> --subset-csv <subset csv> \
+    --sequence-table <case_metadata.csv> --seq-subject-col case \
+    --config working/vision_model/preprocess/feature_config_v2.yaml \
+    --out-root <out> --out-size 256 --overlay --save-mask
+```
+- Output: `<out>/<case_id>/<feature>/<modality>_<plane>_<slice>.png` and `metadata.csv` (one row per image).
+- Check first: `--index-only` lists the available (sequence, plane); `qc_contact_sheet.py` shows the crops.
+- Old way: [collect_subset_data.py](./data_ov/collect_subset_data.py) copied whole subject folders. Replaced by `make_subset.py`.
+
+### 3. VLM
+Aim: run MedGemma 27B on the crops. Code: [medgemma_pilot](./vision_model/medgemma_pilot/).
+
+### TODO
+- [x] Segment the subset lesions in Slicer (Subset CSV set in the plugin), then run `make_subset.py` and rsync.
+- [ ] Run preprocess on the subset (`--index-only` first).
+- [ ] Run MedGemma on the crops.

@@ -79,6 +79,8 @@ def main() -> None:
     ap.add_argument("--data-root", type=Path, required=True, help="full dataset root")
     ap.add_argument("--out-root", type=Path, required=True, help="where to build the subset")
     ap.add_argument("--subjects", nargs="*", help="restrict to these subject ids")
+    ap.add_argument("--subset-csv", type=Path,
+                    help="subset CSV with a subject_code column (added to --subjects)")
     ap.add_argument("--reviewed-only", action="store_true",
                     help="keep only radiologist-reviewed masks (matches run.py --reviewed-only)")
     ap.add_argument("--mode", choices=["copy", "symlink", "hardlink"], default="copy",
@@ -90,11 +92,14 @@ def main() -> None:
 
     from pairs import find_pairs  # lazy: needs nibabel
 
-    keep_subjects = set(args.subjects) if args.subjects else None
+    subs = list(args.subjects or [])
+    if args.subset_csv:
+        subs += pd.read_csv(args.subset_csv, dtype=str)["subject_code"].str.strip().tolist()
+    keep_subjects = set(subs) if subs else None
     rows, total = [], 0
     n_no_image = n_skipped = 0
 
-    for subject, session, scan, image_path, seg_path, source in find_pairs(args.data_root):
+    for subject, session, scan, image_path, seg_path, source in find_pairs(args.data_root, keep_subjects):
         if keep_subjects is not None and subject not in keep_subjects:
             n_skipped += 1
             continue

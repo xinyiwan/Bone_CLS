@@ -100,6 +100,7 @@ def build_index(
     seq_labels: Dict[Tuple[str, str, str], str],
     reviewed_only: bool,
     unit: str = "subject",
+    subjects=None,
 ) -> Tuple[Dict[str, Dict[Tuple[str, str], Record]], List[Record]]:
     """Walk the tree and index scans by case -> {(SEQUENCE_UPPER, plane): record},
     preferring reviewed masks. Also returns a flat provenance list."""
@@ -110,7 +111,7 @@ def build_index(
     rows: List[Record] = []
     n_no_label = n_no_image = 0
 
-    for subject, session, scan, image_path, seg_path, source in find_pairs(data_root):
+    for subject, session, scan, image_path, seg_path, source in find_pairs(data_root, subjects):
         if image_path is None:
             n_no_image += 1
             continue
@@ -268,6 +269,8 @@ def main() -> None:
     ap.add_argument("--seq-label-col", default="sequence")
     # case selection
     ap.add_argument("--subjects", nargs="*", help="restrict to these subject ids")
+    ap.add_argument("--subset-csv", type=Path,
+                    help="subset CSV with a subject_code column; same as --subjects, read from file")
     ap.add_argument("--reviewed-only", action="store_true", help="use only radiologist-reviewed masks")
     ap.add_argument("--index-only", action="store_true", help="report availability/coverage; don't extract")
     ap.add_argument("--metadata", type=Path, help="metadata CSV (default out-root/metadata.csv)")
@@ -305,7 +308,9 @@ def main() -> None:
     )
     log.info("loaded %d sequence label(s) from %s", len(seq_labels), args.sequence_table.name)
 
-    index, rows = build_index(args.data_root, seq_labels, args.reviewed_only, args.unit)
+    if args.subset_csv:
+        args.subjects = (args.subjects or []) + pd.read_csv(args.subset_csv, dtype=str)["subject_code"].str.strip().tolist()
+    index, rows = build_index(args.data_root, seq_labels, args.reviewed_only, args.unit, args.subjects)
 
     if args.subjects:
         keep = set(args.subjects)

@@ -130,16 +130,18 @@ def resolve_seg(session_dir: Path, scan: str):
     return None, None
 
 
-def find_pairs(root: Path):
+def find_pairs(root: Path, subjects=None):
     """Yield (subject, session, scan, image_path_or_None, seg_path, seg_source).
 
     Discovery is segmentation-driven over BOTH mask sources (history and
     review). For each (session, scan) seen in either source, the *reviewed* mask
     wins when available, otherwise the history mask is used. image_path is None
     if the mask's image was excluded/removed.
+    `subjects`: optional subject folder names; only those are scanned (fast on slow drives).
     """
     seen, cands = set(), []
-    for seg_path in root.rglob("*_seg.nii*"):            # *_seg.nii and *_seg.nii.gz
+    roots = [root / s for s in subjects if (root / s).is_dir()] if subjects else [root]
+    for seg_path in (p for r in roots for p in r.rglob("*_seg.nii*")):            # *_seg.nii and *_seg.nii.gz
         scan = _strip_seg_suffix(seg_path.name)
         if scan is None:
             continue
