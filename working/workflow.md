@@ -142,8 +142,14 @@ uv run python working/vision_model/preprocess/make_subset.py \
     --data-root /Volumes/SanDisk/BONE-AI/tmp_sorted_data \
     --subset-csv output/subset/subset_waterfill_filtered1106-15pct.csv \
     --out-root output/subset_data/<name> --dry-run   # drop --dry-run to copy
+# sequence table for run.py (case, session, scan, sequence), written into the subset folder
+python3 working/vision_model/preprocess/make_sequence_table.py \\
+    --reviewed clf_perf/batch_1_5/combined_reviewed.csv \\
+    --subset-csv output/subset/subset_waterfill_filtered1106-15pct.csv \\
+    --out output/subset_data/<name>/case_metadata.csv
 rsync -avP output/subset_data/<name>/ <server>:/projects/prjs1779/BONE-AI/subset_data/<name>/
 ```
+`case_metadata.csv` is built from the reviewed classifier table (`clf_perf/batch_1_5/combined_reviewed.csv`); it is not copied by `make_subset.py`, so make it and include it in the rsync.
 Same folder layout as the source. `--dry-run` shows the number of scans and total size first.
 
 **2b. Make the crops (server).** Script: [run.py](./vision_model/preprocess/run.py) ([README](./vision_model/preprocess/README.md)), job: [preprocess.sh](./vision_model/preprocess/jobs/preprocess.sh) (set `DATA_ROOT` to the subset folder).
