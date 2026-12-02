@@ -18,7 +18,7 @@ set -euo pipefail
 PROJECT_ROOT=${PROJECT_ROOT:-/projects/prjs1779/BONE-AI}
 REPO_ROOT=${REPO_ROOT:-${PROJECT_ROOT}/Bone_CLS}
 
-SUBSET_NAME=${SUBSET_NAME:-subset_1106_15pct}
+SUBSET_NAME=${SUBSET_NAME:-waterfill-15pct}
 DATA_ROOT=${DATA_ROOT:-${PROJECT_ROOT}/subset_data/${SUBSET_NAME}}
 OUT_ROOT=${OUT_ROOT:-${PROJECT_ROOT}/output/preprocess/shape_256_${SUBSET_NAME}}
 SEQUENCE_TABLE=${SEQUENCE_TABLE:-${DATA_ROOT}/case_metadata.csv}
@@ -70,7 +70,6 @@ uv run python3 working/vision_model/preprocess/run.py \
     --seq-subject-col "${SEQ_SUBJECT_COL}" \
     --config "${CONFIG}" \
     --out-size "${OUT_SIZE}" \
-    --labels-dir "${LABELS_DIR}" \
     --clinical-csv "${CLINICAL_CSV}" \
     ${EXTRA_ARGS}
 

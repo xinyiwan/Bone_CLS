@@ -13,7 +13,7 @@
 # Or after preprocess, with the job id of the preprocess run:
 #   sbatch --dependency=afterok:<preprocess_job_id> working/vision_model/medgemma_pilot/jobs/run_medgemma_v2.sh
 #
-#SBATCH --job-name=medgemma_v2
+#SBATCH --job-name=medgemma_v2_sub
 #SBATCH --partition=gpu_h100
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -31,7 +31,7 @@ export HF_HOME=/scratch-shared/$USER/hf-cache
 PROJECT_ROOT=${PROJECT_ROOT:-/projects/prjs1779/BONE-AI}
 REPO=${REPO:-/gpfs/work2/0/prjs1779/BONE-AI/Bone_CLS}
 
-SUBSET_NAME=${SUBSET_NAME:-subset_1106_15pct}
+SUBSET_NAME=${SUBSET_NAME:-waterfill-15pct}
 MODEL=${MODEL:-/scratch-shared/$USER/models/medgemma-27b-it}
 METADATA=${METADATA:-${PROJECT_ROOT}/output/preprocess/shape_256_${SUBSET_NAME}/metadata.csv}
 CONFIG=${CONFIG:-feature_prompts_v2.yaml}
