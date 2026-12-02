@@ -25,10 +25,6 @@ features:
     requirements:
       - modality: T1W
         planes: [axial, coronal, sagittal]
-      - modality: T1W_C
-        planes: [axial, coronal, sagittal]
-      - modality: T2W_FS
-        planes: [axial, coronal, sagittal]
 
   - name: T1W_intensity
     assessment_key: t1w_intensity
@@ -78,6 +74,24 @@ features:
   - name: soft_tissue_invasion
     assessment_key: soft_tissue_invasion
     crop_margin_mm: 25
+    top_k: 1
+    crop_mode: bbox
+    requirements:
+      - modality: T2W_FS
+        planes: [axial, coronal, sagittal]
+
+  - name: fibrous_component
+    assessment_key: fibrous_component     # not yet in ground truth
+    crop_margin_mm: 15
+    top_k: 1
+    crop_mode: bbox
+    requirements:
+      - modality: T2W_FS
+        planes: [axial, coronal, sagittal]
+
+  - name: fluid_hemorrhage
+    assessment_key: fluid_hemorrhage      # not yet in ground truth
+    crop_margin_mm: 15
     top_k: 1
     crop_mode: bbox
     requirements:

@@ -138,23 +138,54 @@ features:
     # (an inflammatory reaction, not tumor extension), read on fluid-sensitive
     # sequences. Ground truth key `soft_tissue_invasion` uses Yes/No.
     label_options: ["Yes", "No"]
-    description: "Hyperintensity in the muscle or fascia adjacent to the tumor on fluid-sensitive sequences (T2-FS or STIR), reflecting peritumoral soft-tissue edema."
+    description: "Whether the tumor involves the muscle or fascia adjacent to it: either high signal in that muscle or fascia on fluid-sensitive sequences (T2-FS or STIR), reflecting peritumoral soft-tissue edema, or a soft-tissue component extending into it."
     label_definitions:
-      "Yes": "high signal intensity in the muscle or fascia adjacent to the tumor"
-      "No": "no high signal intensity in the muscle or fascia adjacent to the tumor"
+      "Yes": "high signal intensity in the muscle or fascia adjacent to the tumor, or the tumor clearly extends into adjacent muscle or fascia"
+      "No": "no high signal intensity in the muscle or fascia adjacent to the tumor, and no tumor extension into it"
     task: >-
-      State whether high signal is present in the muscle/fascia adjacent to
-      the tumor on this fluid-sensitive image.
+      State whether the muscle or fascia adjacent to the tumor is involved:
+      high signal on this fluid-sensitive image, or the tumor clearly extending
+      into it.
     free_text_task: >-
-      Describe whether there is high signal in the muscle or fascia adjacent
-      to the tumor on this fluid-sensitive image, and explain what leads you
-      to that assessment.
+      Describe whether the muscle or fascia adjacent to the tumor is involved,
+      either by high signal on this fluid-sensitive image or by tumor extension
+      into it, and explain what leads you to that assessment.
+
+  fibrous_component:
+    # Report-extraction field "Fibrous Component" (BTI input: fibrous matrix).
+    # The doc gives no visual cue for this yet; add it to `description` when known.
+    label_options: ["Yes", "No"]
+    description: "Whether the lesion contains a fibrous component (fibrous matrix)."
+    label_definitions:
+      "Yes": "the lesion contains a fibrous component"
+      "No": "the lesion has no fibrous component"
+    task: >-
+      State whether this lesion contains a fibrous component (fibrous matrix).
+    free_text_task: >-
+      Describe whether the lesion contains a fibrous component (fibrous matrix),
+      and explain what leads you to that assessment.
+
+  fluid_hemorrhage:
+    # Report-extraction field "Fluid/Hemorrhage" (BTI input: fluid without
+    # fluid-fluid levels). Covers fluid, hemorrhage, hemosiderin, cystic content.
+    label_options: ["Yes", "No"]
+    description: "Whether the lesion contains fluid or hemorrhage (e.g. fluid-fluid levels, hemosiderin, hemorrhagic or cystic content)."
+    label_definitions:
+      "Yes": "fluid, hemorrhage, hemosiderin, or fluid-fluid levels are present within the lesion"
+      "No": "no fluid or hemorrhage is present within the lesion"
+    task: >-
+      State whether fluid or hemorrhage (fluid-fluid levels, hemosiderin,
+      hemorrhagic or cystic content) is present within this lesion.
+    free_text_task: >-
+      Describe whether there is fluid or hemorrhage (fluid-fluid levels,
+      hemosiderin, hemorrhagic or cystic content) within the lesion, and explain
+      what leads you to that assessment.
 
   perilesional_edema_T1W:
     # Component 1/2 of perilesional bone marrow edema (combined via label
     # mapping in post-processing: present only if BOTH components are present).
     label_options: [presence, absence]
-    description: "Perilesional boen marrow edema is an inflammatory reaction adjacent to the tumor. Within the bone marrow adjacent to the tumor, appearing as low-to-intermediate signal on T1W)"
+    description: "Perilesional bone marrow edema is an inflammatory reaction adjacent to the tumor. Within the bone marrow adjacent to the tumor, appearing as low-to-intermediate signal on T1W."
     label_definitions:
       presence: "low-to-intermediate signal on T1W around the tumor in the bone marrow"
       absence: "no low-to-intermediate signal on T1W around the tumor in the bone marrow"
@@ -169,7 +200,7 @@ features:
   perilesional_edema_fluid_sensitive:
     # Component 2/2 of perilesional bone marrow edema.
     label_options: [presence, absence]
-    description: "Perilesional boen marrow edema is an inflammatory reaction adjacent to the tumor. Within the bone marrow adjacent to the tumor, appearing as high signal on fluid-sensitive sequences (T2-FS or STIR)"
+    description: "Perilesional bone marrow edema is an inflammatory reaction adjacent to the tumor. Within the bone marrow adjacent to the tumor, appearing as high signal on fluid-sensitive sequences (T2-FS or STIR)"
     label_definitions:
       presence: "high signal around the tumor in the bone marrow"
       absence: "no high signal around the tumor in the bone marrow"
