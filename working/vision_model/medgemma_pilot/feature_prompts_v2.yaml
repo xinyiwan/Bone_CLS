@@ -153,9 +153,13 @@ features:
 
   fibrous_component:
     # Report-extraction field "Fibrous Component" (BTI input: fibrous matrix).
-    # The doc gives no visual cue for this yet; add it to `description` when known.
+    # Image is T2W_FS (feature_config_v2.yaml). The BTI doc gives no visual cue;
+    # the cue in `description` is general MRI appearance of fibrous tissue.
     label_options: ["Yes", "No"]
-    description: "Whether the lesion contains a fibrous component (fibrous matrix)."
+    description: >-
+      "Whether the lesion contains a fibrous component (fibrous matrix). 
+      On this fluid-sensitive (T2W_FS) image, fibrous tissue appears as low (dark) signal within the lesion, 
+      similar to or darker than muscle, often in streaks or bands, and is not bright like fluid, hemorrhage or cartilage."
     label_definitions:
       "Yes": "the lesion contains a fibrous component"
       "No": "the lesion has no fibrous component"
@@ -168,8 +172,15 @@ features:
   fluid_hemorrhage:
     # Report-extraction field "Fluid/Hemorrhage" (BTI input: fluid without
     # fluid-fluid levels). Covers fluid, hemorrhage, hemosiderin, cystic content.
+    # Image is T2W_FS (feature_config_v2.yaml). The imaging cue is general MRI
+    # appearance, not from the BTI doc.
     label_options: ["Yes", "No"]
-    description: "Whether the lesion contains fluid or hemorrhage (e.g. fluid-fluid levels, hemosiderin, hemorrhagic or cystic content)."
+    description: >-
+      "Whether the lesion contains fluid or hemorrhage (e.g. fluid-fluid levels, hemosiderin, hemorrhagic or cystic content). 
+      On this fluid-sensitive (T2W_FS) image, fluid and cystic content are bright, fairly homogeneous pockets within the lesion, 
+      and a fluid-fluid level appears as a horizontal interface with a layered, dependent part. 
+      Hemosiderin appears as dark (low) signal, often with blooming. 
+      Hemorrhage is variable: it can be bright or mixed on this image and is often brighter on T1W."
     label_definitions:
       "Yes": "fluid, hemorrhage, hemosiderin, or fluid-fluid levels are present within the lesion"
       "No": "no fluid or hemorrhage is present within the lesion"
