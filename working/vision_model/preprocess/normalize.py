@@ -37,12 +37,27 @@ def normalize_intensity(
     if sample.size == 0:  # empty/all-zero volume: nothing to scale
         sample = vol.ravel()
 
+    out_lo, out_hi = out_range
+
+    if method == "minmax_soft":
+        # Hard clipping turns every voxel above p_high into pure white. Here the
+        # range runs to p99.9 and everything above a knee is compressed with an
+        # exponential shoulder: monotonic, never fully saturated, so the gradation
+        # inside bright regions survives. Values below the knee are unchanged.
+        lo, hi = np.percentile(sample, [p_low, 99.9])
+        if hi <= lo:
+            hi = lo + 1.0
+        x = np.maximum((vol - lo) / (hi - lo), 0.0)
+        knee = 0.75
+        over = x > knee
+        x[over] = knee + (1.0 - knee) * (1.0 - np.exp(-(x[over] - knee) / (1.0 - knee)))
+        return (np.minimum(x, 1.0) * (out_hi - out_lo) + out_lo).astype(np.float32)
+
     lo, hi = np.percentile(sample, [p_low, p_high])
     if hi <= lo:  # flat volume; avoid divide-by-zero
         hi = lo + 1.0
 
     clipped = np.clip(vol, lo, hi)
-    out_lo, out_hi = out_range
 
     if method == "minmax":
         norm = (clipped - lo) / (hi - lo)
