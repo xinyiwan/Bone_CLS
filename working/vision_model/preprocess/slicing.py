@@ -23,9 +23,13 @@ def _inplane_axes(plane: str) -> Tuple[int, int]:
 
 
 def extract_slice(volume: np.ndarray, plane: str, index: int) -> np.ndarray:
-    """2D slice at `index` along the plane's stacking axis. Rows/cols follow the
-    ascending in-plane axis order, so spacing lookups in cropping.py line up."""
-    return np.take(volume, index, axis=PLANE_AXES[plane])
+    """2D slice at `index` along the plane's stacking axis, oriented for display
+    in the radiological convention: superior/anterior up, patient right on the
+    image left (sagittal: anterior on the left). Raw RAS slices are transposed
+    and flipped on both axes, which is what makes them look rotated otherwise.
+    Row/col spacing is swapped to match -- see inplane_spacing."""
+    sl = np.take(volume, index, axis=PLANE_AXES[plane])
+    return sl.T[::-1, ::-1]
 
 
 def slice_areas(mask_volume: np.ndarray, plane: str) -> np.ndarray:
@@ -89,5 +93,6 @@ def find_tumor_slices(mask_volume: np.ndarray, plane: str, max_slices: int = 85,
 def inplane_spacing(spacing: np.ndarray, plane: str) -> Tuple[float, float]:
     """(row_spacing_mm, col_spacing_mm) for a plane -- MRI is often anisotropic,
     so the two in-plane axes can have different mm/pixel."""
+    # extract_slice transposes, so image rows follow the SECOND in-plane axis.
     r_ax, c_ax = _inplane_axes(plane)
-    return float(spacing[r_ax]), float(spacing[c_ax])
+    return float(spacing[c_ax]), float(spacing[r_ax])

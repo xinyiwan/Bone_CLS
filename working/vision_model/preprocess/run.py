@@ -288,7 +288,9 @@ def main() -> None:
                     help="clinical columns to add to metadata.csv")
     # pipeline options
     ap.add_argument("--out-size", type=int, default=128)
-    ap.add_argument("--norm", choices=["minmax", "zscore"], default="minmax")
+    ap.add_argument("--norm", choices=["minmax", "minmax_soft", "zscore"], default="minmax",
+                    help="minmax: hard clip at p1/p99 (bright regions saturate); "
+                         "minmax_soft: range to p99.9 with a soft shoulder so bright areas keep contrast")
     ap.add_argument("--pad-mode", choices=["clip", "pad"], default="clip")
     ap.add_argument("--crop-mode", choices=["bbox", "masked"], default="bbox")
     ap.add_argument("--mask-dilate-px", type=int, default=0)
