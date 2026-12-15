@@ -3,8 +3,9 @@ VLM agreement checks, without ground truth.
 
 1. Within-subject agreement: for each subject and feature, how often the VLM gives the
    same label on its different images (planes / slices).
-2. VLM vs LLM (report) agreement on the BTI-linked features, using the LLM BTI values
-   from the merged dataset as a pseudo ground truth.
+2. VLM vs LLM (report) agreement on the BTI-linked features. The LLM values come from
+   a BTI input file (--bti-input, v2 or v3), or are rebuilt from the merged dataset if
+   no BTI file is given.
 
 Per subject and feature, one decision from the per-image labels:
   - 1 image                      -> single (no agreement check possible)
@@ -13,12 +14,16 @@ Per subject and feature, one decision from the per-image labels:
   - 3+ images, strict majority   -> majority label (confident only if unanimous)
   - 3+ images, no strict majority-> uncertain
 
-Usage:
+Usage (v2: missing = not reported; v3 --clarify file: missing = absent):
   python vlm_agreement.py --results <run>/results_per_image.csv \
-      --merged output/merged_data/kira-1104-combined_dataset.filtered.csv \
       --subset-csv output/subset/subset_waterfill_filtered1106-15pct.csv \
-      --review <BTRecordsLLM>/output/subset_pct15/subset_review.json \
-      --out-dir <run>/agreement
+      --merged output/merged_data/kira-1104-combined_dataset.filtered.csv \
+      --bti-input output/BTI/input_data/bti_input_v2.csv \
+      --out-dir <run>/agreement_bti_v2
+
+  Same, with --bti-input output/BTI/input_data/bti_input_v3_subset_clarify.csv for v3.
+  Cross-check with the merged dataset instead (no --bti-input), applying the review:
+      --review <BTRecordsLLM>/output/subset_pct15/subset_review.json
 """
 
 from __future__ import annotations
@@ -139,6 +144,50 @@ def llm_bti_values(merged_path: Path, subset_csv: Path, review_path: Path | None
     return out
 
 
+def llm_from_bti(bti_path: Path) -> pd.DataFrame:
+    """LLM values per subject, read from a BTI input file (build_bti_input.py output).
+
+    Use v2 (missing = not reported) or v3 (--clarify: missing already filled as 0/1,
+    i.e. "not mentioned" counted as absent). The file is already review-corrected.
+    Shape: one 1 -> that label; all 0 -> 'others'; all empty -> missing. (In the BTI
+    file 'others' and 'not specified' are both empty, so 'others' cannot be recovered.)
+    Contrast absence: 1 -> 'No enhancement', 0 -> 'enhancement', empty -> missing.
+    Several studies per subject: a value is used only if they agree.
+    """
+    b = pd.read_csv(bti_path, dtype=str).fillna("")
+
+    def shape(r) -> str:
+        flags = {"Round/Oval": r["Shape_round/oval"], "irregular": r["Shape_irregular"],
+                 "lobulated": r["Shape_lobulated"]}
+        ones = [k for k, v in flags.items() if v == "1"]
+        if len(ones) == 1:
+            return ones[0]
+        if any(v == "" for v in flags.values()):
+            return ""
+        return "others" if not ones else ""
+
+    def yn(v: str) -> str:
+        return {"1": "Yes", "0": "No"}.get(v, "")
+
+    def contrast(v: str) -> str:
+        return {"1": "No enhancement", "0": "enhancement"}.get(v, "")
+
+    per = pd.DataFrame({
+        "subject_code": b.subject_code.str.strip(),
+        "shape": b.apply(shape, axis=1),
+        "fibrous_component": b["MRI matrix_fibrous"].map(yn),
+        "fluid_hemorrhage": b["MRI matrix_liquid without liquid-liquid levels"].map(yn),
+        "soft_tissue_invasion": b["MRI soft tissue invasion_presence"].map(yn),
+        "T1W_FS_CE_pattern": b["MRI contrast enhancement_absence"].map(contrast),
+    })
+
+    def one(vals: pd.Series) -> str:
+        vals = set(v for v in vals if v)
+        return vals.pop() if len(vals) == 1 else ""
+
+    return per.groupby("subject_code").agg(one).reset_index()
+
+
 def vlm_llm_pairs(dec: pd.DataFrame, llm: pd.DataFrame) -> pd.DataFrame:
     """Subject-level pairs (VLM decision, LLM value) for BTI-linked features."""
     rows = []
@@ -177,6 +226,9 @@ def main() -> None:
     ap.add_argument("--merged", type=Path, required=True)
     ap.add_argument("--subset-csv", type=Path, required=True)
     ap.add_argument("--review", type=Path, default=None)
+    ap.add_argument("--bti-input", type=Path, default=None,
+                    help="BTI input CSV (e.g. output/BTI/input_data/bti_input_v2.csv or the v3 clarify file). "
+                         "If omitted, LLM values are rebuilt from --merged (cross-check).")
     ap.add_argument("--out-dir", type=Path, required=True)
     args = ap.parse_args()
 
@@ -191,7 +243,12 @@ def main() -> None:
     print("\n== 0. Distribution of VLM answers ==")
     print(dist.round(3).to_string(index=False))
 
-    llm = llm_bti_values(args.merged, args.subset_csv, args.review)
+    if args.bti_input:
+        llm = llm_from_bti(args.bti_input)
+        print(f"\nLLM source: BTI input {args.bti_input.name}")
+    else:
+        llm = llm_bti_values(args.merged, args.subset_csv, args.review)
+        print("\nLLM source: rebuilt from merged dataset (cross-check)")
     pairs = vlm_llm_pairs(dec, llm)
     cmp_ = report_pairs(pairs)
     print("\n== 2. VLM vs LLM on BTI-linked features (LLM as pseudo ground truth) ==")

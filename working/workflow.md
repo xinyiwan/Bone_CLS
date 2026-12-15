@@ -55,6 +55,8 @@ Size: missing cases are listed in `size_missing.csv`. Fill them by hand (`info_k
 
 Excluded on purpose (`EXCLUDE` in the script): 3773002 (BONE_AI_172), because our images match study 5032373 of the same subject, where the info was corrected.
 
+Option `--vlm-decisions <subject_feature_decisions.csv>` (VLM + LLM input): the four imaging fields come from the VLM, not the report. These are shape (3 columns), fibrous matrix, fluid without fluid-fluid levels (the VLM label is fluid/haemorrhage), and soft tissue invasion. A VLM answer that is uncertain stays empty. Contrast enhancement absence is left empty, because the VLM does not give it yet. Clinical fields, size and location still come from the LLM. Output used for v4: `output/BTI/input_data/bti_input_vlm_llm_clinical.csv` (75 studies).
+
 Option `--clarify` (default off): treat "not mentioned in the report" as "absent", on the idea that a radiologist reports a feature that is there. Applies to fibrous matrix, fluid without fluid-fluid levels, soft tissue invasion (empty -> 0) and absence of contrast enhancement (empty -> 1). Caveat: an unmentioned enhancement may also mean no contrast was given.
 
 ## BTI

@@ -19,6 +19,9 @@ ap.add_argument("--subset", default=R / "output/subset/subset_waterfill_filtered
 ap.add_argument("--review", default="/Users/xinyi/Documents/github/BTRecordsLLM/output/subset_pct15/subset_review.json",
                 help="manual review of LLM2 fields; verdict 'incorrect' overrides the LLM value (empty string to skip)")
 ap.add_argument("--size-manual", default=None)
+ap.add_argument("--vlm-decisions", default=None,
+                help="subject_feature_decisions.csv from vlm_agreement.py: shape, fibrous, fluid/haemorrhage and "
+                     "soft tissue invasion come from the VLM (uncertain -> empty). Other fields stay from the LLM.")
 ap.add_argument("--clarify", action="store_true",
                 help="treat 'not mentioned in the report' as 'absent' (0) for: fibrous matrix, fluid without "
                      "fluid-fluid levels, soft tissue invasion, absence of contrast enhancement (=1)")
@@ -49,6 +52,14 @@ if a.review:
     print(f"review overrides: {sum(map(len, FIX.values()))} fields in {len(FIX)} studies")
 
 
+VLM = {}  # subject_code -> {feature: VLM label}; uncertain (blank) answers are left out
+if a.vlm_decisions:
+    d = pd.read_csv(a.vlm_decisions, dtype=str, keep_default_na=False)
+    for r in d[d.decision.str.strip() != ""].itertuples():
+        VLM.setdefault(r.case_id, {})[r.feature_name] = r.decision.strip()
+    print(f"VLM decisions: {len(VLM)} subjects")
+
+
 def yn(v, clarify=False):  # clarify: anything not stated Yes -> 0 (the report would have mentioned it)
     return YN.get(str(v).strip().lower(), 0 if clarify else "")
 
@@ -56,6 +67,11 @@ def yn(v, clarify=False):  # clarify: anything not stated Yes -> 0 (the report w
 def rules(r):
     c, i = ast.literal_eval(r.clinical_data), ast.literal_eval(r.imaging_features)
     i.update(FIX.get(r.info_key, {}))
+    clarify = a.clarify and not a.vlm_decisions  # VLM blanks stay blank: no 'absent' guess
+    if a.vlm_decisions:  # imaging from the VLM; subject without VLM answers -> all blank
+        img = VLM.get(r.subject_code, {})
+        i.update({"Shape": img.get("shape"), "Fibrous Component": img.get("fibrous_component"),
+                  "Fluid/Hemorrhage": img.get("fluid_hemorrhage"), "Soft Tissue Invasion": img.get("soft_tissue_invasion")})
     o = {"case_id": r.info_key, "subject_code": r.subject_code}
     born, seen = pd.to_datetime(r.fechaNaci, dayfirst=True), pd.to_datetime(r.fechaHoraRealizacion).tz_localize(None)
     o["Age"] = (seen - born).days // 365.25 if pd.notna(born) else ""
@@ -71,12 +87,12 @@ def rules(r):
     sh = str(i.get("Shape")).strip().lower()
     for k, f in SHAPE.items():  # 'others' / not specified -> all empty
         o[f] = "" if sh not in SHAPE else int(k == sh)
-    o["MRI matrix_fibrous"] = yn(i.get("Fibrous Component"), a.clarify)
-    o["MRI matrix_liquid without liquid-liquid levels"] = yn(i.get("Fluid/Hemorrhage"), a.clarify)
+    o["MRI matrix_fibrous"] = yn(i.get("Fibrous Component"), clarify)
+    o["MRI matrix_liquid without liquid-liquid levels"] = yn(i.get("Fluid/Hemorrhage"), clarify)
     ce = str(c.get("MRI contrast enhancement")).strip().lower()  # 'absence/unknown' is ambiguous -> empty
-    o["MRI contrast enhancement_absence"] = (
+    o["MRI contrast enhancement_absence"] = "" if a.vlm_decisions else (  # VLM mode: no report value
         1 if ce == "no enhancement" else 0 if "enhancement" in ce else 1 if a.clarify else "")
-    o["MRI soft tissue invasion_presence"] = yn(i.get("Soft Tissue Invasion"), a.clarify)
+    o["MRI soft tissue invasion_presence"] = yn(i.get("Soft Tissue Invasion"), clarify)
     o["Do not touch_presence"] = ""  # not available
     return o
 
