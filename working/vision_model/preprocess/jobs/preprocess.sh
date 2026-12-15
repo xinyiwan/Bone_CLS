@@ -20,7 +20,9 @@ REPO_ROOT=${REPO_ROOT:-${PROJECT_ROOT}/Bone_CLS}
 
 SUBSET_NAME=${SUBSET_NAME:-waterfill-15pct}
 DATA_ROOT=${DATA_ROOT:-${PROJECT_ROOT}/subset_data/${SUBSET_NAME}}
-OUT_ROOT=${OUT_ROOT:-${PROJECT_ROOT}/output/preprocess/shape_256_${SUBSET_NAME}}
+
+OUT_NAME=${OUT_NAME:-waterfill-15pct-mmsoft}
+OUT_ROOT=${OUT_ROOT:-${PROJECT_ROOT}/output/preprocess/shape_256_${OUT_NAME}}
 SEQUENCE_TABLE=${SEQUENCE_TABLE:-${DATA_ROOT}/case_metadata.csv}
 CONFIG=${CONFIG:-${REPO_ROOT}/working/vision_model/preprocess/feature_config_v2.yaml}
 LABELS_DIR=${LABELS_DIR:-${PROJECT_ROOT}/output/label_out/jsons}
@@ -30,7 +32,7 @@ CLINICAL_CSV=${CLINICAL_CSV:-${PROJECT_ROOT}/output/clinical_info/combined_clini
 OUT_SIZE=${OUT_SIZE:-256}
 SEQ_SUBJECT_COL=${SEQ_SUBJECT_COL:-case}   # subject column name in SEQUENCE_TABLE
 # extra flags, override to e.g. EXTRA_ARGS="--overlay" for a real extraction run
-EXTRA_ARGS=${EXTRA_ARGS:---overlay --save-mask}
+EXTRA_ARGS=${EXTRA_ARGS:---overlay --save-mask --norm minmax_soft}
 
 # ---------------------------------------------------------- environment ----
 export UV_CACHE_DIR=${UV_CACHE_DIR:-${PROJECT_ROOT}/.uv-cache}
