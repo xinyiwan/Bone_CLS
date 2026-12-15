@@ -57,6 +57,7 @@ ROW_COLS = (
     "plane", "modality", "image_path", "parsed_label",
     "reason", "ground_truth_label", "correct", "input_text", "thinking", "raw_output",
     "fed_image_path", "has_contour", "model_id", "num_few_shot", "use_contour",
+    "observation",
 )
 
 
@@ -373,6 +374,12 @@ def subject_html(case_id: str) -> str:
                 f"<details class='raw'><summary>input / prompt</summary>"
                 f"<pre>{esc(inp)}</pre></details>" if inp else ""
             )
+            # --observe-first only: the open description the feature answer followed.
+            obs = r.get("observation", "")
+            obs_block = (
+                f"<details class='raw' open><summary>observation (open description, step 1)</summary>"
+                f"<pre>{esc(obs)}</pre></details>" if obs else ""
+            )
             think = r.get("thinking", "")
             think_block = (
                 f"<details class='raw'><summary>model thinking (chain-of-thought)</summary>"
@@ -394,6 +401,7 @@ def subject_html(case_id: str) -> str:
                 f'<div class="meta path" title="{esc(fed)}">{esc(Path(fed).name)}</div>'
                 f'<div>prediction: {pred_badge(r["parsed_label"], gt)}</div>'
                 f'<div class="reason">{reason}</div>'
+                f"{obs_block}"
                 f"{think_block}"
                 f"{input_block}"
                 f"{raw_block}"
