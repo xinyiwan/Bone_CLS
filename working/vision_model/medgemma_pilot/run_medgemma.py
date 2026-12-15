@@ -98,6 +98,9 @@ INFERENCE_FIELDS = [
     # it remains a valid resume key and something review_server can display;
     # `stack_paths` is the full ordered run that was actually sent.
     "stack_paths", "stack_size",
+    # --observe-first only: the model's open description of the image, which the
+    # feature answer (parsed_label/reason) was made from. Blank otherwise.
+    "observation",
     "ground_truth_label", "correct",
 ]
 
@@ -802,8 +805,14 @@ def infer(
     num_shards: int = 1,
     output_mode: str = "label",
     input_mode: str = "slice",
+    observe_first: bool = False,
 ) -> None:
     """Infer per-image labels from flattened metadata (one row per image/plane).
+
+    observe_first=True: two generate() calls per image. First an open description
+    of the image (prompts.build_observe_messages, no feature vocabulary); then the
+    feature prompt as a follow-up turn in the same conversation, so the label is
+    made after the model has described the lesion. Single-slice, zero-shot only.
 
     Writes one output row per image; resume-safe (re-running skips images already
     present in out_path). A separate aggregate_results() call majority-votes the
@@ -841,6 +850,9 @@ def infer(
     if input_mode == "stack" and num_few_shot > 0:
         raise SystemExit("--input-mode stack is zero-shot only: an exemplar would be a whole "
                          "second stack, and resolve_few_shot loads one image per example")
+    if observe_first and (num_few_shot > 0 or input_mode == "stack" or output_mode != "label"):
+        raise SystemExit("--observe-first supports only zero-shot, single-slice, label mode "
+                         "(drop --num-few-shot / --input-mode stack / --output-mode)")
     location_cols = location_cols or ["skeletal_location", "location_within_bone"]
     features = load_feature_config(config_path)
     config_dir = Path(config_path).resolve().parent
@@ -889,11 +901,6 @@ def infer(
         log.warning("leakage guard: %d example subject(s) %s -> excluding their %d image(s) "
                     "from inference/eval", len(few_shot_subjects), sorted(few_shot_subjects), n_excluded)
 
-    # Sibling orientations of the same lesion (assessed in separate calls) -> prompt context.
-    planes_by_key: Dict[tuple, List[str]] = {}
-    for (cid, feat), g in df_full.groupby(["case_id", "feature_name"]):
-        planes_by_key[(cid, feat)] = [p for p in dict.fromkeys(g["plane"]) if p]
-
     # --- Pass 1: plan. Resolve every row that still needs inference into a task
     # (all the skip/leakage/contour decisions, and the prompt context), WITHOUT
     # loading images -- so we can order the work before committing memory.
@@ -927,7 +934,6 @@ def infer(
             else:
                 log.warning("no _overlay for %s -- using plain crop (no contour)", img_path_str)
 
-        other_planes = [p for p in planes_by_key.get((case_id, feature), []) if p != plane]
         tasks.append({
             "case_id": case_id,
             "feature": feature,
@@ -940,7 +946,7 @@ def infer(
             "context": prompts.build_context(
                 row.get("modality", ""), plane,
                 location=row_location(row, location_cols),
-                other_planes=other_planes, has_contour=has_contour,
+                has_contour=has_contour,
             ),
         })
 
@@ -971,12 +977,19 @@ def infer(
             chunk = tasks[bi * batch_size:(bi + 1) * batch_size]
             batch_messages: List[List[dict]] = []
             batch_tasks: List[dict] = []
+            batch_observe: List[List[dict]] = []
             for t in chunk:
                 try:
                     images = [to_jpeg_rgb(p) for p in t["fed_paths"]]
                 except Exception as e:  # noqa: BLE001 -- missing/unreadable image
                     log.warning("skip %s (%s / %s): %s",
                                 t["image_path"], t["case_id"], t["feature"], e)
+                    continue
+                if observe_first:
+                    # Step 1 only here; the feature messages are built after the
+                    # observations come back (below), so both steps stay batched.
+                    batch_observe.append(prompts.build_observe_messages(images[0], t["context"]))
+                    batch_tasks.append(dict(t))
                     continue
                 # A stack is not "several single-image calls": it is ONE turn
                 # carrying every slice, so it takes the other builder. Length is
@@ -994,6 +1007,17 @@ def infer(
                     )
                 batch_messages.append(messages)
                 batch_tasks.append({**t, "input_text": prompts.messages_to_text(messages)})
+
+            if observe_first and batch_observe:
+                obs_raws = generate(batch_observe)
+                if len(obs_raws) != len(batch_observe):
+                    raise RuntimeError(f"backend returned {len(obs_raws)} observation(s) for "
+                                       f"{len(batch_observe)} prompt(s)")
+                for om, obs_raw, t in zip(batch_observe, obs_raws, batch_tasks):
+                    t["observation"] = _answer_region(obs_raw).strip()
+                    msgs = prompts.build_followup_messages(om, t["observation"], features[t["feature"]])
+                    batch_messages.append(msgs)
+                    t["input_text"] = prompts.messages_to_text(msgs)
             if not batch_messages:
                 continue
 
@@ -1047,6 +1071,7 @@ def infer(
                     "fed_image_path": str(t["fed_paths"][0]),
                     "stack_paths": ";".join(str(p) for p in t["fed_paths"]) if len(t["fed_paths"]) > 1 else "",
                     "stack_size": len(t["fed_paths"]) if len(t["fed_paths"]) > 1 else "",
+                    "observation": t.get("observation", ""),
                     "has_contour": t["has_contour"],
                     "model_id": model_id,
                     "num_few_shot": num_few_shot,
@@ -1381,6 +1406,10 @@ def main() -> None:
     ap.add_argument("--num-few-shot", type=int, default=0,
                     help="prepend up to N labeled example turns per feature from the YAML 'examples:' block "
                          "(0 = zero-shot; example images are auto-excluded from inference)")
+    ap.add_argument("--observe-first", action="store_true",
+                    help="Two calls per image: the model first describes the image in open words "
+                         "(no feature vocabulary), then answers the feature prompt as a follow-up "
+                         "in the same conversation. Label mode, zero-shot, single slice only")
     ap.add_argument("--input-mode", choices=["slice", "stack"], default="slice",
                     help="'slice' = one image per call (default). 'stack' = every slice of a run "
                          "in ONE call, reassembled from the stack_pos/stack_size columns that "
@@ -1429,7 +1458,8 @@ def main() -> None:
               num_few_shot=args.num_few_shot, model_id=args.model_id,
               batch_size=args.batch_size,
               shard_index=args.shard_index, num_shards=args.num_shards,
-              output_mode=args.output_mode, input_mode=args.input_mode)
+              output_mode=args.output_mode, input_mode=args.input_mode,
+              observe_first=args.observe_first)
     elif args.mode == "combine":
         if not args.inference_results:
             raise SystemExit("--inference-results is required for --mode combine")
