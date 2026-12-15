@@ -19,7 +19,7 @@ sequence_aliases:
 features:
   - name: shape
     assessment_key: tumor_shape
-    crop_margin_mm: 15
+    crop_margin_mm: 30
     top_k: 1
     crop_mode: bbox
     requirements:
@@ -28,7 +28,7 @@ features:
 
   - name: T1W_intensity
     assessment_key: t1w_intensity
-    crop_margin_mm: 15
+    crop_margin_mm: 30
     top_k: 1
     crop_mode: bbox            # signal is read relative to nearby muscle
     requirements:
@@ -37,7 +37,7 @@ features:
 
   - name: fluid_sensitive_intensity
     assessment_key: tumor_matrix_mri     # derived feature (matrix component)
-    crop_margin_mm: 15
+    crop_margin_mm: 30
     top_k: 1
     crop_mode: bbox
     requirements:
@@ -46,7 +46,7 @@ features:
 
   - name: fluid_sensitive_pattern
     assessment_key: tumor_matrix_mri     # derived feature (matrix component)
-    crop_margin_mm: 15
+    crop_margin_mm: 30
     top_k: 1
     crop_mode: bbox
     requirements:
@@ -55,7 +55,7 @@ features:
 
   - name: T1W_FS_CE_signal_drop
     assessment_key: tumor_matrix_mri     # derived feature (matrix component)
-    crop_margin_mm: 15
+    crop_margin_mm: 30
     top_k: 1
     crop_mode: bbox
     requirements:
@@ -64,7 +64,7 @@ features:
 
   - name: T1W_FS_CE_pattern
     assessment_key: tumor_matrix_mri     # derived feature (matrix component)
-    crop_margin_mm: 15
+    crop_margin_mm: 30
     top_k: 1
     crop_mode: bbox
     requirements:
@@ -73,7 +73,7 @@ features:
 
   - name: soft_tissue_invasion
     assessment_key: soft_tissue_invasion
-    crop_margin_mm: 25
+    crop_margin_mm: 45
     top_k: 1
     crop_mode: bbox
     requirements:
@@ -82,7 +82,7 @@ features:
 
   - name: fibrous_component
     assessment_key: fibrous_component     # not yet in ground truth
-    crop_margin_mm: 15
+    crop_margin_mm: 30
     top_k: 1
     crop_mode: bbox
     requirements:
@@ -91,7 +91,7 @@ features:
 
   - name: fluid_hemorrhage
     assessment_key: fluid_hemorrhage      # not yet in ground truth
-    crop_margin_mm: 15
+    crop_margin_mm: 30
     top_k: 1
     crop_mode: bbox
     requirements:
@@ -100,7 +100,7 @@ features:
 
   - name: perilesional_edema_T1W
     assessment_key: perilesional_bone_marrow_edema   # not yet in ground truth
-    crop_margin_mm: 25               # wider margin: reads marrow AROUND tumor
+    crop_margin_mm: 45               # wider margin: reads marrow AROUND tumor
     top_k: 1
     crop_mode: bbox
     requirements:
@@ -109,7 +109,7 @@ features:
 
   - name: perilesional_edema_fluid_sensitive
     assessment_key: perilesional_bone_marrow_edema   # not yet in ground truth
-    crop_margin_mm: 25
+    crop_margin_mm: 45
     top_k: 1
     crop_mode: bbox
     requirements:
@@ -118,7 +118,7 @@ features:
 
   # - name: skip_metastasis
   #   assessment_key: skip_metastasis      # not yet in ground truth
-  #   crop_margin_mm: 15
+  #   crop_margin_mm: 30
   #   top_k: 3                  # doc: may not be visible on a single slice
   #   crop_mode: bbox
   #   requirements:
