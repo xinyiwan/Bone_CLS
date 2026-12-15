@@ -82,7 +82,6 @@ def build_context(
     modality: str,
     plane: str,
     location: Optional[str] = None,
-    other_planes: Optional[List[str]] = None,
     has_contour: bool = False,
     if_example: bool = False,
     n_slices: int = 0,
@@ -96,7 +95,6 @@ def build_context(
                        expanded to full wording by describe_modality()
         plane:         orientation of THIS image (axial/coronal/sagittal)
         location:      lesion location, e.g. "distal femur, metaphysis" (optional)
-        other_planes:  other orientations of the SAME lesion assessed separately
         has_contour:   True when a radiologist red-contour overlay is being fed
         n_slices:      >0 selects the STACK arm: this turn carries n contiguous
                        slices of ONE lesion instead of a single slice. Mutually
@@ -120,8 +118,7 @@ def build_context(
         return " ".join(_stack_context_parts(parts, modality, plane, n_slices,
                                              has_contour, if_example))
 
-    # The imaging explanation (cropped to the lesion, largest-area slice, sibling
-    # orientations) is only needed for the QUERY -- stating it on every example
+    # The imaging explanation (cropped to the lesion, largest-area slice) is only needed for the QUERY -- stating it on every example
     # turn just repeats it. Examples keep a short context (modality/plane/location).
 
     if has_contour:
@@ -449,6 +446,40 @@ def build_medgemma_messages(
     return messages
 
 
+# Observe-first mode (run_medgemma --observe-first). Step 1 asks an OPEN question
+# with no feature names or label vocabulary, so the model reports what it sees
+# before any classification. Step 2 is the normal feature prompt, sent as a
+# follow-up in the same conversation, so the answer is based on that observation.
+OBSERVE_SYSTEM = (
+    "You are an expert musculoskeletal radiologist. You are shown a single MRI "
+    "slice of a bone lesion. Describe what you see. Cover the lesion's signal on "
+    "this sequence relative to muscle, fat and fluid; its margins and shape; its "
+    "internal pattern and any distinct areas; and any surrounding bone marrow or "
+    "soft-tissue change. Describe only what is visible in this image. Do not "
+    "give a diagnosis."
+)
+OBSERVE_QUESTION = "What do you observe about this lesion on this image?"
+FOLLOWUP_LEAD = "Based on your observation above, answer the following.\n\n"
+
+
+def build_observe_messages(query_image, query_context: str) -> List[dict]:
+    """Step 1 of observe-first: system + one image turn asking the open question."""
+    return [
+        {"role": "system", "content": [{"type": "text", "text": OBSERVE_SYSTEM}]},
+        _user_turn(query_image, query_context + "\n\n" + OBSERVE_QUESTION),
+    ]
+
+
+def build_followup_messages(observe_messages: List[dict], observation: str,
+                            feature_cfg: dict) -> List[dict]:
+    """Step 2 of observe-first: the step-1 conversation, the model's observation,
+    then the feature's normal task (build_system_text) as the next user turn."""
+    return list(observe_messages) + [
+        {"role": "assistant", "content": [{"type": "text", "text": observation}]},
+        {"role": "user", "content": [{"type": "text", "text": FOLLOWUP_LEAD + build_system_text(feature_cfg)}]},
+    ]
+
+
 def _ranking_exemplar_answer(ex: dict) -> str:
     """The assistant turn for one few-shot exemplar under output_mode='ranked'.
 
@@ -585,7 +616,6 @@ def resolve_few_shot(
             ex.get("modality", ""),
             ex.get("plane", ""),
             location=ex.get("location"),
-            other_planes=None,
             has_contour=has_contour,
             if_example=True,  # frame this as a teaching example, not a query to assess
         )
