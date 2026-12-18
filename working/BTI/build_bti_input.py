@@ -24,7 +24,9 @@ ap.add_argument("--vlm-decisions", default=None,
                      "soft tissue invasion come from the VLM (uncertain -> empty). Other fields stay from the LLM.")
 ap.add_argument("--clarify", action="store_true",
                 help="treat 'not mentioned in the report' as 'absent' (0) for: fibrous matrix, fluid without "
-                     "fluid-fluid levels, soft tissue invasion, absence of contrast enhancement (=1)")
+                     "fluid-fluid levels, soft tissue invasion, absence of contrast enhancement (=1). "
+                     "With --vlm-decisions: VLM 'uncertain' answers count as absent (0) for the same three fields; "
+                     "no VLM answer stays empty.")
 ap.add_argument("-o", "--out", default=R / "output/BTI/input_data/bti_input_subset_clarify.csv")
 a = ap.parse_args()
 
@@ -67,7 +69,7 @@ def yn(v, clarify=False):  # clarify: anything not stated Yes -> 0 (the report w
 def rules(r):
     c, i = ast.literal_eval(r.clinical_data), ast.literal_eval(r.imaging_features)
     i.update(FIX.get(r.info_key, {}))
-    clarify = a.clarify and not a.vlm_decisions  # VLM blanks stay blank: no 'absent' guess
+    clarify = a.clarify
     if a.vlm_decisions:  # imaging from the VLM; subject without VLM answers -> all blank
         img = VLM.get(r.subject_code, {})
         i.update({"Shape": img.get("shape"), "Fibrous Component": img.get("fibrous_component"),
@@ -85,14 +87,21 @@ def rules(r):
         o[k] = "" if loc in ("", "not specified") else int(bool(re.search(rx, loc)))
     o["Transversal location_subperiosteal"] = ""  # not available
     sh = str(i.get("Shape")).strip().lower()
-    for k, f in SHAPE.items():  # 'others' / not specified -> all empty
-        o[f] = "" if sh not in SHAPE else int(k == sh)
-    o["MRI matrix_fibrous"] = yn(i.get("Fibrous Component"), clarify)
-    o["MRI matrix_liquid without liquid-liquid levels"] = yn(i.get("Fluid/Hemorrhage"), clarify)
+    for k, f in SHAPE.items():  # 'others' / not specified -> all empty; VLM 'others' -> all 0; VLM 'uncertain' -> empty
+        if a.vlm_decisions and sh == "others":
+            o[f] = 0
+        else:
+            o[f] = "" if sh not in SHAPE else int(k == sh)
+    def imaging(name):  # VLM mode: no VLM answer (None) -> blank, never 'absent'; 'uncertain' -> 0 only with --clarify
+        if a.vlm_decisions and i.get(name) is None:
+            return ""
+        return yn(i.get(name), clarify)
+    o["MRI matrix_fibrous"] = imaging("Fibrous Component")
+    o["MRI matrix_liquid without liquid-liquid levels"] = imaging("Fluid/Hemorrhage")
     ce = str(c.get("MRI contrast enhancement")).strip().lower()  # 'absence/unknown' is ambiguous -> empty
     o["MRI contrast enhancement_absence"] = "" if a.vlm_decisions else (  # VLM mode: no report value
         1 if ce == "no enhancement" else 0 if "enhancement" in ce else 1 if a.clarify else "")
-    o["MRI soft tissue invasion_presence"] = yn(i.get("Soft Tissue Invasion"), clarify)
+    o["MRI soft tissue invasion_presence"] = imaging("Soft Tissue Invasion")
     o["Do not touch_presence"] = ""  # not available
     return o
 
