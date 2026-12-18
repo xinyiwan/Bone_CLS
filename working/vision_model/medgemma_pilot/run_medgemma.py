@@ -218,7 +218,8 @@ def _strip_padding_tokens(text: str, processor) -> str:
 
 
 def run_batch(model, processor, batch: List[List[dict]], max_new_tokens: int = 1024,
-             repetition_penalty: float = 1.3, no_repeat_ngram_size: int = 4) -> List[str]:
+             repetition_penalty: float = 1.3, no_repeat_ngram_size: int = 4,
+             temperature: float = 0.0, top_p: float = 0.95) -> List[str]:
     """A LIST of chat message lists -> one raw decoded text each (greedy).
 
     Each `messages` is the backend-neutral format built in prompts.py: a list of
@@ -266,10 +267,14 @@ def run_batch(model, processor, batch: List[List[dict]], max_new_tokens: int = 1
     ).to(model.device, dtype=model.dtype)  # .to(dtype) casts only float tensors (pixel_values); input_ids stay long
 
     input_len = inputs["input_ids"].shape[-1]
+    # temperature 0 = greedy (the default, deterministic). > 0 = sampling: each run can
+    # give a different answer, which is what the repeat runs measure.
+    sampling = ({"do_sample": False} if temperature <= 0
+                else {"do_sample": True, "temperature": temperature, "top_p": top_p})
     with torch.inference_mode():
-        out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False,
+        out = model.generate(**inputs, max_new_tokens=max_new_tokens,
                              repetition_penalty=repetition_penalty,
-                             no_repeat_ngram_size=no_repeat_ngram_size)
+                             no_repeat_ngram_size=no_repeat_ngram_size, **sampling)
     # Decoded with skip_special_tokens=FALSE on purpose. The thinking block is
     # delimited by special tokens (<unused94>/<unused95>); skipping them deletes
     # the delimiters while leaving the thought text glued to the answer, so
@@ -289,7 +294,8 @@ Generate = Callable[[List[List[dict]]], List[str]]
 
 
 def make_hf_generate(model_id: str, max_new_tokens: int, repetition_penalty: float = 1.3,
-                     no_repeat_ngram_size: int = 4) -> Generate:
+                     no_repeat_ngram_size: int = 4, temperature: float = 0.0,
+                     top_p: float = 0.95) -> Generate:
     """In-process HuggingFace backend (loads weights locally; needs torch).
 
     Retries on CUDA OOM by splitting the batch in half, so an over-large
@@ -303,7 +309,8 @@ def make_hf_generate(model_id: str, max_new_tokens: int, repetition_penalty: flo
         try:
             return run_batch(model, processor, batch, max_new_tokens,
                              repetition_penalty=repetition_penalty,
-                             no_repeat_ngram_size=no_repeat_ngram_size)
+                             no_repeat_ngram_size=no_repeat_ngram_size,
+                             temperature=temperature, top_p=top_p)
         except torch.cuda.OutOfMemoryError:
             if len(batch) == 1:
                 raise
@@ -376,7 +383,8 @@ def make_vllm_generate(
 
 def make_generate(backend: str, model_id: str, max_new_tokens: int, num_few_shot: int = 0,
                   repetition_penalty: float = 1.3, no_repeat_ngram_size: int = 4,
-                  max_images_per_prompt: int = 1) -> Generate:
+                  max_images_per_prompt: int = 1, temperature: float = 0.0,
+                  top_p: float = 0.95) -> Generate:
     """Build the backend named by --backend. Both honour the same Generate contract.
 
     max_images_per_prompt must cover the largest turn this run will ever send --
@@ -385,11 +393,14 @@ def make_generate(backend: str, model_id: str, max_new_tokens: int, num_few_shot
     silently drops or errors on the largest stacks rather than degrading gracefully.
     """
     if backend == "vllm":
+        if temperature > 0:
+            raise SystemExit("--temperature > 0 (sampling) is implemented for --backend hf only")
         return make_vllm_generate(model_id, max_new_tokens,
                                   max_images_per_prompt=max(1, num_few_shot + 1, max_images_per_prompt),
                                   repetition_penalty=repetition_penalty)
     return make_hf_generate(model_id, max_new_tokens, repetition_penalty=repetition_penalty,
-                            no_repeat_ngram_size=no_repeat_ngram_size)
+                            no_repeat_ngram_size=no_repeat_ngram_size,
+                            temperature=temperature, top_p=top_p)
 
 
 # ---------------------------------------------------------------------------
@@ -1384,6 +1395,13 @@ def main() -> None:
                     help="--input-mode stack only: also sets the vLLM backend's per-prompt image "
                          "limit, so it must be >= the largest stack_size this run will send")
     # throughput
+    ap.add_argument("--temperature", type=float, default=0.0,
+                    help="0 = greedy (deterministic, the default). > 0 = sampling: each run can give a "
+                         "different answer. Used for stability repeats. HF backend only.")
+    ap.add_argument("--top-p", type=float, default=0.95,
+                    help="nucleus sampling cut-off, used only when --temperature > 0")
+    ap.add_argument("--seed", type=int, default=None,
+                    help="random seed for sampling (set it per repeat so each repeat differs but is reproducible)")
     ap.add_argument("--backend", choices=["hf", "vllm"], default="hf",
                     help="hf: in-process transformers with static batching (no extra deps). "
                          "vllm: continuous batching + paged KV cache, faster but needs vllm installed "
@@ -1449,10 +1467,17 @@ def main() -> None:
             # half-written rows. Give each its own file, aggregate afterwards.
             out = out.with_name(f"{out.stem}.shard{args.shard_index}{out.suffix}")
             log.info("sharded run -> writing %s", out)
+        if args.seed is not None:
+            import random
+            import torch
+            random.seed(args.seed)
+            torch.manual_seed(args.seed)
+            torch.cuda.manual_seed_all(args.seed)
         generate = make_generate(args.backend, args.model_id, args.max_new_tokens, args.num_few_shot,
                                  repetition_penalty=args.repetition_penalty,
                                  no_repeat_ngram_size=args.no_repeat_ngram_size,
-                                 max_images_per_prompt=args.max_slices if args.input_mode == "stack" else 1)
+                                 max_images_per_prompt=args.max_slices if args.input_mode == "stack" else 1,
+                                 temperature=args.temperature, top_p=args.top_p)
         infer(args.metadata, args.config, out, generate,
               use_contour=args.use_contour, location_cols=args.location_cols,
               num_few_shot=args.num_few_shot, model_id=args.model_id,

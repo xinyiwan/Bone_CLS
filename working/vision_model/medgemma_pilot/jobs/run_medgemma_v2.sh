@@ -36,9 +36,11 @@ MODEL=${MODEL:-/scratch-shared/$USER/models/medgemma-27b-it}
 METADATA=${METADATA:-${PROJECT_ROOT}/output/preprocess/shape_256_${SUBSET_NAME}/metadata.csv}
 CONFIG=${CONFIG:-feature_prompts_v2.yaml}
 BATCH_SIZE=${BATCH_SIZE:-32}
+REPEATS=${REPEATS:-0}      # sampled repeats of every row (0 = none; main greedy run is always made)
+TEMPERATURE=${TEMPERATURE:-0.7}   # sampling temperature for repeats (greedy is 0)
+TOP_P=${TOP_P:-0.95}
 
 RUN_DIR=${RUN_DIR:-/scratch-shared/$USER/BONE-AI/vlm_${SUBSET_NAME}_$(date +%Y%m%d_%H%M%S)}
-OUT=$RUN_DIR/results.csv
 
 export PYTHONUNBUFFERED=1
 mkdir -p "$RUN_DIR"
@@ -78,22 +80,48 @@ uv run --no-sync python dump_prompts.py --config "$CONFIG" --out "$RUN_DIR/promp
     echo "metadata:  $METADATA (scored: $RUN_META)"
     echo "model:     $MODEL"
     echo "rows:      $(($(wc -l < "$RUN_META") - 1))"
+    echo "repeats:   $REPEATS (temperature $TEMPERATURE, top_p $TOP_P, seeds 1..$REPEATS)"
 } > "$RUN_DIR/run_info.txt"
 cat "$RUN_DIR/run_info.txt"
 
-# ---- inference ----------------------------------------------------------------
+# ---- inference: one main greedy run (the record), then optional sampled repeats ----
+# Main run: greedy, unchanged layout -> results.csv, results_per_image.csv, results_sanity.csv
 uv run --no-sync python run_medgemma.py --mode infer \
     --model-id "$MODEL" \
     --metadata "$RUN_META" \
     --config "$CONFIG" \
     --batch-size "$BATCH_SIZE" \
-    --out "$OUT"
+    --out "$RUN_DIR/results.csv"
 
 # Per-image file for review_server.py, and a majority-vote per (case, feature).
 uv run --no-sync python run_medgemma.py --mode combine \
-    --inference-results "$OUT" --out "$RUN_DIR/results_per_image.csv"
+    --inference-results "$RUN_DIR/results.csv" --out "$RUN_DIR/results_per_image.csv"
 uv run --no-sync python run_medgemma.py --mode aggregate \
-    --inference-results "$OUT" --out "$RUN_DIR/results_sanity.csv"
+    --inference-results "$RUN_DIR/results.csv" --out "$RUN_DIR/results_sanity.csv"
+
+# Repeats (REPEATS > 0): the same rows sampled REPEATS times, each with its own seed,
+# in $RUN_DIR/repeats/. Compare them with analysis/repeat_agreement.py afterwards.
+if (( REPEATS > 0 )); then
+    mkdir -p "$RUN_DIR/repeats"
+    for ((rep=1; rep<=REPEATS; rep++)); do
+        uv run --no-sync python run_medgemma.py --mode infer \
+            --model-id "$MODEL" \
+            --metadata "$RUN_META" \
+            --config "$CONFIG" \
+            --batch-size "$BATCH_SIZE" \
+            --temperature "$TEMPERATURE" --top-p "$TOP_P" --seed "$rep" \
+            --out "$RUN_DIR/repeats/rep$rep.csv"
+        uv run --no-sync python run_medgemma.py --mode combine \
+            --inference-results "$RUN_DIR/repeats/rep$rep.csv" \
+            --out "$RUN_DIR/repeats/rep${rep}_per_image.csv"
+    done
+    # Agreement between the repeats (and with the greedy run). Needs at least 2 repeats.
+    if (( REPEATS >= 2 )); then
+        uv run --no-sync python ../analysis/repeat_agreement.py \
+            --repeats "$RUN_DIR/repeats" --greedy "$RUN_DIR/results_per_image.csv" \
+            --out "$RUN_DIR/repeat_agreement"
+    fi
+fi
 
 # Unparsed answers show up as empty / PARSE_FAILED labels.
 uv run --no-sync python - "$RUN_DIR/results_per_image.csv" <<'PY'
