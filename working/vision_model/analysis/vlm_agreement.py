@@ -17,13 +17,8 @@ Per subject and feature, one decision from the per-image labels:
 Usage (v2: missing = not reported; v3 --clarify file: missing = absent):
   python vlm_agreement.py --results <run>/results_per_image.csv \
       --subset-csv output/subset/subset_waterfill_filtered1106-15pct.csv \
-      --merged output/merged_data/kira-1104-combined_dataset.filtered.csv \
-      --bti-input output/BTI/input_data/bti_input_v2.csv \
-      --out-dir <run>/agreement_bti_v2
-
-  Same, with --bti-input output/BTI/input_data/bti_input_v3_subset_clarify.csv for v3.
-  Cross-check with the merged dataset instead (no --bti-input), applying the review:
-      --review <BTRecordsLLM>/output/subset_pct15/subset_review.json
+      --review /projects/prjs1779/BTRecordsLLM/output/subset_pct15/subset_review.json \
+      --out-dir <run>/agreement
 """
 
 from __future__ import annotations

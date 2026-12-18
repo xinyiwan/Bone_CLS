@@ -31,9 +31,9 @@ export HF_HOME=/scratch-shared/$USER/hf-cache
 PROJECT_ROOT=${PROJECT_ROOT:-/projects/prjs1779/BONE-AI}
 REPO=${REPO:-/gpfs/work2/0/prjs1779/BONE-AI/Bone_CLS}
 
-SUBSET_NAME=${SUBSET_NAME:-waterfill-15pct}
+SUBSET_NAME=${SUBSET_NAME:-waterfill-15pct-mmsoft}
 MODEL=${MODEL:-/scratch-shared/$USER/models/medgemma-27b-it}
-METADATA=${METADATA:-${PROJECT_ROOT}/output/preprocess/shape_256_${SUBSET_NAME}/metadata.csv}
+METADATA=${METADATA:-${PROJECT_ROOT}/output/preprocess/shape_512_${SUBSET_NAME}/metadata.csv}
 CONFIG=${CONFIG:-feature_prompts_v2.yaml}
 BATCH_SIZE=${BATCH_SIZE:-32}
 
@@ -87,7 +87,8 @@ uv run --no-sync python run_medgemma.py --mode infer \
     --metadata "$RUN_META" \
     --config "$CONFIG" \
     --batch-size "$BATCH_SIZE" \
-    --out "$OUT"
+    --out "$OUT" \
+    --observe-first
 
 # Per-image file for review_server.py, and a majority-vote per (case, feature).
 uv run --no-sync python run_medgemma.py --mode combine \
