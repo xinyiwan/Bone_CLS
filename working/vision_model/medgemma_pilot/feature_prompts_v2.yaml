@@ -17,7 +17,7 @@
 features:
   shape:
     # Doc's 4 collected labels (others added vs. the 3-label v1 vocabulary).
-    label_options: ["Round/Oval", lobulated, irregular, others]
+    label_options: ["Round/Oval", "lobulated", "irregular", "others", "uncertain"]
     description: "The overall shape of the lesion as seen on this MRI slice."
     description_stack: >-
       The overall three-dimensional shape of the lesion's outer margin/contour,
@@ -31,17 +31,18 @@ features:
         the outer boundary is one smooth, continuous curve;
         the internal nodular foci sit inside that envelope without pushing out to
         create separate bulges reaching the margin.
-      lobulated: >-
+      "lobulated": >-
         the mass is made of several rounded lobes packed side by side,
         each bulge smooth on its own but separated by shallow notches where adjacent
         lobes meet, giving the cauliflower-like outline rather than one single curve.
-      irregular: >-
+      "irregular": >-
         the margin has no repeatable geometry:
         jagged, angular, ill-defined projections scattered unpredictably,
         fitting none of the smooth-curve, lobed patterns.
-      others: >-
+      "others": >-
         the border is not clearly Round/Oval, lobulated, or irregular by the
         definitions above.
+      "uncertain": "the feature cannot be judged confidently from the image or images shown"
     task: >-
       Pick the single descriptor best matching the lesion's OUTER margin
       silhouette (not internal signal/texture). If mixed, judge the overall
@@ -49,12 +50,13 @@ features:
 
   T1W_intensity:
     # Matrix component 1/3 (T1W is mandatory). Doc's table's exact 3 labels.
-    label_options: ["hyperintense", "hypo-to-isointense", "hypointense"]
+    label_options: ["hyperintense", "hypo-to-isointense", "hypointense", "uncertain"]
     description: "T1W (non-fat-saturated) signal intensity relative to skeletal muscle or adjacent intervertebral disc."
     label_definitions:
       "hyperintense": "much higher (brighter) than normal muscle"
       "hypo-to-isointense": "slightly higher than normal muscle -- clearly brighter than muscle, but well short of fat/marrow brightness"
       "hypointense": "similar to or darker than normal muscle"
+      "uncertain": "the feature cannot be judged confidently from the image or images shown"
     description_stack: >-
       Describe the T1W (non-fat-saturated) signal intensity relative to skeletal
       muscle or adjacent intervertebral disc, across the stack of slices.
@@ -68,12 +70,13 @@ features:
 
   fluid_sensitive_intensity:
     # Matrix component 2/3: signal intensity on fat-suppressed T2W/STIR.
-    label_options: ["hypo-to-isointense", "isointense-to-hyperintense", "hyperintense"]
+    label_options: ["hypo-to-isointense", "isointense-to-hyperintense", "hyperintense", "uncertain"]
     description: "Signal intensity on fluid-sensitive sequences (fat-suppressed T2-weighted or STIR) within the lesion."
     label_definitions:
       "hypo-to-isointense": "similar to or slightly higher than normal muscle, but clearly below the brightness of simple fluid"
       "isointense-to-hyperintense": "brighter than normal muscle and approaching, but not equal to, the brightness of simple fluid"
       "hyperintense": "comparable to that of simple fluid (e.g. cerebrospinal fluid or joint fluid)"
+      "uncertain": "the feature cannot be judged confidently from the image or images shown"
     task: >-
       Pick the single option that best matches the lesion's overall signal
       intensity on this fluid-sensitive sequence, relative to muscle and to
@@ -85,30 +88,29 @@ features:
 
   fluid_sensitive_pattern:
     # Matrix component 2/3 (pattern half). Companion to fluid_sensitive_intensity.
-    label_options: ["heterogeneous", "homogenous", "lobulated"]
-    description: "Enhancement pattern on fluid-sensitive sequences (fat-suppressed T2-weighted or STIR) within the lesion."
+    label_options: ["heterogeneous", "homogenous", "uncertain"]
+    description: "Pattern of signal on fluid-sensitive sequences (fat-suppressed T2-weighted or STIR) within the lesion."
     label_definitions:
       "heterogeneous": "patchy, mixed, or non-uniform signal intensity, including areas of differing brightness within the lesion"
-      "homogenous": "uniform enhancement throughout the lesion"
-      "lobulated": >-
-        the lesion has a bumpy, clustered, or "cluster-of-grapes" boundary,
-        rather than a perfectly smooth round contour
+      "homogenous": "uniform signal intensity throughout the lesion"
+      "uncertain": "the feature cannot be judged confidently from the image or images shown"
     task: >-
       Pick the single option that best describes the pattern of signal on this
       fluid-sensitive sequence.
     free_text_task: >-
       Describe the pattern of signal on this fluid-sensitive (fat-suppressed
-      T2-weighted or STIR) sequence -- uniform, patchy, or bumpy/clustered --
-      and explain what leads you to that assessment.
+      T2-weighted or STIR) sequence -- uniform or patchy -- and explain what
+      leads you to that assessment.
 
   T1W_FS_CE_signal_drop:
     # Matrix component 3/3, first half. Only meaningful when T1W_intensity is
     # hyperintense (fat within the lesion); the doc branches on that.
-    label_options: ["Yes", "No"]
+    label_options: ["Yes", "No", "uncertain"]
     description: "Whether lesion signal drops on fat-suppressed post-contrast T1W (T1W-FS-CE) compared with plain T1W -- assessed when the lesion is T1W-hyperintense."
     label_definitions:
       "Yes": "signal drops on T1W-FS-CE comparing with T1W"
       "No": "no signal drop on T1W-FS-CE comparing with T1W"
+      "uncertain": "the feature cannot be judged confidently from the image or images shown"
     task: >-
       If the lesion appears T1W-hyperintense, state whether its signal drops
       on this fat-suppressed post-contrast image relative to plain T1W.
@@ -120,12 +122,13 @@ features:
   T1W_FS_CE_pattern:
     # Matrix component 3/3, second half. Used when T1W_intensity is NOT
     # hyperintense (i.e. the signal-drop branch does not apply).
-    label_options: ["Heterogeneous", "Homogenous (fluid-like)", "No enhancement"]
+    label_options: ["Heterogeneous", "Homogenous (fluid-like)", "No enhancement", "uncertain"]
     description: "Enhancement pattern of the lesion on fat-suppressed post-contrast T1W (T1W-FS-CE)."
     label_definitions:
       "Heterogeneous": "patchy, mixed, or non-uniform enhancement, including areas of the lesion that do not enhance"
       "Homogenous (fluid-like)": "uniform enhancement throughout the lesion"
       "No enhancement": "no detectable increase in signal within the lesion after contrast administration"
+      "uncertain": "the feature cannot be judged confidently from the image or images shown"
     task: >-
       Pick the single option describing the lesion's enhancement pattern on
       this fat-suppressed post-contrast image.
@@ -137,11 +140,12 @@ features:
     # Feature description in the doc is actually peritumoral soft-tissue edema
     # (an inflammatory reaction, not tumor extension), read on fluid-sensitive
     # sequences. Ground truth key `soft_tissue_invasion` uses Yes/No.
-    label_options: ["Yes", "No"]
+    label_options: ["Yes", "No", "uncertain"]
     description: "Whether the tumor involves the muscle or fascia adjacent to it: either high signal in that muscle or fascia on fluid-sensitive sequences (T2-FS or STIR), reflecting peritumoral soft-tissue edema, or a soft-tissue component extending into it."
     label_definitions:
       "Yes": "high signal intensity in the muscle or fascia adjacent to the tumor, or the tumor clearly extends into adjacent muscle or fascia"
       "No": "no high signal intensity in the muscle or fascia adjacent to the tumor, and no tumor extension into it"
+      "uncertain": "the feature cannot be judged confidently from the image or images shown"
     task: >-
       State whether the muscle or fascia adjacent to the tumor is involved:
       high signal on this fluid-sensitive image, or the tumor clearly extending
@@ -155,7 +159,7 @@ features:
     # Report-extraction field "Fibrous Component" (BTI input: fibrous matrix).
     # Image is T2W_FS (feature_config_v2.yaml). The BTI doc gives no visual cue;
     # the cue in `description` is general MRI appearance of fibrous tissue.
-    label_options: ["Yes", "No"]
+    label_options: ["Yes", "No", "uncertain"]
     description: >-
       "Whether the lesion contains a fibrous component (fibrous matrix). 
       On this fluid-sensitive (T2W_FS) image, fibrous tissue appears as low (dark) signal within the lesion, 
@@ -163,6 +167,7 @@ features:
     label_definitions:
       "Yes": "the lesion contains a fibrous component"
       "No": "the lesion has no fibrous component"
+      "uncertain": "the feature cannot be judged confidently from the image or images shown"
     task: >-
       State whether this lesion contains a fibrous component (fibrous matrix).
     free_text_task: >-
@@ -172,34 +177,59 @@ features:
   fluid_hemorrhage:
     # Report-extraction field "Fluid/Hemorrhage" (BTI input: fluid without
     # fluid-fluid levels). Covers fluid, hemorrhage, hemosiderin, cystic content.
+    # Fluid-fluid levels are asked separately in fluid_fluid_level.
     # Image is T2W_FS (feature_config_v2.yaml). The imaging cue is general MRI
     # appearance, not from the BTI doc.
-    label_options: ["Yes", "No"]
+    label_options: ["Yes", "No", "uncertain"]
     description: >-
-      "Whether the lesion contains fluid or hemorrhage (e.g. fluid-fluid levels, hemosiderin, hemorrhagic or cystic content). 
-      On this fluid-sensitive (T2W_FS) image, fluid and cystic content are bright, fairly homogeneous pockets within the lesion, 
-      and a fluid-fluid level appears as a horizontal interface with a layered, dependent part. 
-      Hemosiderin appears as dark (low) signal, often with blooming. 
+      "Whether the lesion contains fluid or hemorrhage (e.g. hemosiderin, hemorrhagic or cystic content).
+      On this fluid-sensitive (T2W_FS) image, fluid and cystic content are bright, fairly homogeneous pockets within the lesion.
+      Hemosiderin appears as dark (low) signal, often with blooming.
       Hemorrhage is variable: it can be bright or mixed on this image and is often brighter on T1W."
     label_definitions:
-      "Yes": "fluid, hemorrhage, hemosiderin, or fluid-fluid levels are present within the lesion"
+      "Yes": "fluid, hemorrhage, or hemosiderin is present within the lesion"
       "No": "no fluid or hemorrhage is present within the lesion"
+      "uncertain": "the feature cannot be judged confidently from the image or images shown"
     task: >-
-      State whether fluid or hemorrhage (fluid-fluid levels, hemosiderin,
-      hemorrhagic or cystic content) is present within this lesion.
+      State whether fluid or hemorrhage (hemosiderin, hemorrhagic or cystic
+      content) is present within this lesion.
     free_text_task: >-
-      Describe whether there is fluid or hemorrhage (fluid-fluid levels,
-      hemosiderin, hemorrhagic or cystic content) within the lesion, and explain
-      what leads you to that assessment.
+      Describe whether there is fluid or hemorrhage (hemosiderin, hemorrhagic or
+      cystic content) within the lesion, and explain what leads you to that
+      assessment.
+
+  fluid_fluid_level:
+    # Asked on its own because it is important for BTI (liquid-liquid level).
+    # Image is T2W_FS (feature_config_v2.yaml).
+    label_options: ["Yes", "No", "uncertain"]
+    description: >-
+      "Whether the lesion shows a fluid-fluid level: two layers of fluid of
+      different signal inside the same cavity, separated by a flat, horizontal
+      interface, with the layer on the dependent (lower) side differing from the
+      layer above it. On this fluid-sensitive (T2W_FS) image, look for a straight
+      horizontal line dividing the lesion into two layers. A curved or irregular
+      border between solid tissue and fluid is not a fluid-fluid level."
+    label_definitions:
+      "Yes": "a horizontal interface divides two layers of fluid of different signal within the lesion"
+      "No": "no horizontal fluid-fluid interface is present within the lesion"
+      "uncertain": "the feature cannot be judged confidently from the image or images shown"
+    task: >-
+      State whether this lesion shows a fluid-fluid level: a flat, horizontal
+      interface separating two layers of fluid of different signal.
+    free_text_task: >-
+      Describe whether the lesion shows a fluid-fluid level (a flat, horizontal
+      interface separating two layers of fluid), and explain what leads you to
+      that assessment.
 
   perilesional_edema_T1W:
     # Component 1/2 of perilesional bone marrow edema (combined via label
     # mapping in post-processing: present only if BOTH components are present).
-    label_options: [presence, absence]
+    label_options: ["presence", "absence", "uncertain"]
     description: "Perilesional bone marrow edema is an inflammatory reaction adjacent to the tumor. Within the bone marrow adjacent to the tumor, appearing as low-to-intermediate signal on T1W."
     label_definitions:
-      presence: "low-to-intermediate signal on T1W around the tumor in the bone marrow"
-      absence: "no low-to-intermediate signal on T1W around the tumor in the bone marrow"
+      "presence": "low-to-intermediate signal on T1W around the tumor in the bone marrow"
+      "absence": "no low-to-intermediate signal on T1W around the tumor in the bone marrow"
+      "uncertain": "the feature cannot be judged confidently from the image or images shown"
     task: >-
       State whether low-to-intermediate T1W signal is present in the bone
       marrow immediately adjacent to the tumor.
@@ -210,11 +240,12 @@ features:
 
   perilesional_edema_fluid_sensitive:
     # Component 2/2 of perilesional bone marrow edema.
-    label_options: [presence, absence]
+    label_options: ["presence", "absence", "uncertain"]
     description: "Perilesional bone marrow edema is an inflammatory reaction adjacent to the tumor. Within the bone marrow adjacent to the tumor, appearing as high signal on fluid-sensitive sequences (T2-FS or STIR)"
     label_definitions:
-      presence: "high signal around the tumor in the bone marrow"
-      absence: "no high signal around the tumor in the bone marrow"
+      "presence": "high signal around the tumor in the bone marrow"
+      "absence": "no high signal around the tumor in the bone marrow"
+      "uncertain": "the feature cannot be judged confidently from the image or images shown"
     task: >-
       State whether high signal is present in the bone marrow immediately
       adjacent to the tumor on this fluid-sensitive image.
