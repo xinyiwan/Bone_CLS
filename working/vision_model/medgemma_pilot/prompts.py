@@ -163,8 +163,7 @@ SYSTEM_ROLE = (
     "You are an expert musculoskeletal radiologist. You are shown a single MRI "
     "slice of a bone lesion and must assess ONE imaging feature, choosing from "
     "the fixed labels defined below. Judge only what is visible in this image. "
-    "If the feature is not clearly assessable, pick the closest label and note "
-    "the uncertainty in your reason."
+    "If the feature is not clearly assessable, pick uncertain."
 )
 
 # The free-text counterparts. SYSTEM_ROLE and SYSTEM_ROLE_STACK both promise a
@@ -202,7 +201,7 @@ SYSTEM_ROLE_STACK = (
     "feature. Judge only what is visible in these images, not other planes or "
     "assumptions about the case. Reason across the whole stack: the slices show "
     "one lesion at different levels, so a feature may be evident on only some of "
-    "them."
+    "them. If the feature is not clearly assessable, pick uncertain."
 )
 
 # Free-text output. No vocabulary, no length cap -- the point of the arm is the
