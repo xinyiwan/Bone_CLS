@@ -217,3 +217,4 @@ __marimo__/
 
 # ignore local output
 /output
+/VLM_results
