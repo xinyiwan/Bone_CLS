@@ -284,7 +284,7 @@ def main() -> None:
     ap.add_argument("--clinical-csv", type=Path, help="per-subject clinical CSV (e.g. combine_cli_info.py output)")
     ap.add_argument("--clinical-key-col", default="subject", help="subject-id column in the clinical CSV")
     ap.add_argument("--clinical-cols", nargs="*",
-                    default=["skeletal_location", "location_within_bone", "age", "gender"],
+                    default=["skeletal_location", "location_within_bone", "age", "sex"],
                     help="clinical columns to add to metadata.csv")
     # pipeline options
     ap.add_argument("--out-size", type=int, default=128)
