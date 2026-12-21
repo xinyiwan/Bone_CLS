@@ -36,6 +36,11 @@ MODEL=${MODEL:-/scratch-shared/$USER/models/medgemma-27b-it}
 METADATA=${METADATA:-${PROJECT_ROOT}/output/preprocess/shape_512_${SUBSET_NAME}/metadata.csv}
 CONFIG=${CONFIG:-feature_prompts_v2.yaml}
 BATCH_SIZE=${BATCH_SIZE:-32}
+# 1 = open question first (observation), then the label; 0 = label only (zero-shot). Zero-shot, single-slice, label mode only.
+OBSERVE_FIRST=${OBSERVE_FIRST:-0}
+OBS=()
+[[ "$OBSERVE_FIRST" == "1" ]] && OBS=(--observe-first)
+
 REPEATS=${REPEATS:-3}      # sampled repeats of every row (0 = none; main greedy run is always made)
 TEMPERATURE=${TEMPERATURE:-0.7}   # sampling temperature for repeats (greedy is 0)
 TOP_P=${TOP_P:-0.95}
@@ -80,6 +85,7 @@ uv run --no-sync python dump_prompts.py --config "$CONFIG" --out "$RUN_DIR/promp
     echo "metadata:  $METADATA (scored: $RUN_META)"
     echo "model:     $MODEL"
     echo "rows:      $(($(wc -l < "$RUN_META") - 1))"
+    echo "observe:   $OBSERVE_FIRST (1 = open question first)"
     echo "repeats:   $REPEATS (temperature $TEMPERATURE, top_p $TOP_P, seeds 1..$REPEATS)"
 } > "$RUN_DIR/run_info.txt"
 cat "$RUN_DIR/run_info.txt"
@@ -91,6 +97,7 @@ uv run --no-sync python run_medgemma.py --mode infer \
     --metadata "$RUN_META" \
     --config "$CONFIG" \
     --batch-size "$BATCH_SIZE" \
+    ${OBS[@]+"${OBS[@]}"} \
     --out "$RUN_DIR/results.csv"
 
 # Per-image file for review_server.py, and a majority-vote per (case, feature).
@@ -110,6 +117,7 @@ if (( REPEATS > 0 )); then
             --config "$CONFIG" \
             --batch-size "$BATCH_SIZE" \
             --temperature "$TEMPERATURE" --top-p "$TOP_P" --seed "$rep" \
+            ${OBS[@]+"${OBS[@]}"} \
             --out "$RUN_DIR/repeats/rep$rep.csv"
         uv run --no-sync python run_medgemma.py --mode combine \
             --inference-results "$RUN_DIR/repeats/rep$rep.csv" \
