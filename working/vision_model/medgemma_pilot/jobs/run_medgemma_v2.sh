@@ -13,12 +13,12 @@
 # Or after preprocess, with the job id of the preprocess run:
 #   sbatch --dependency=afterok:<preprocess_job_id> working/vision_model/medgemma_pilot/jobs/run_medgemma_v2.sh
 #
-#SBATCH --job-name=medgemma_v2_sub
+#SBATCH --job-name=medg-v2-r1
 #SBATCH --partition=gpu_h100
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --gpus-per-node=1
-#SBATCH --time=04:00:00
+#SBATCH --time=03:00:00
 #SBATCH --output=/projects/prjs1779/BONE-AI/logs/out/slurm-%x-%j.out
 #SBATCH --error=/projects/prjs1779/BONE-AI/logs/err/slurm-%x-%j.err
 
@@ -36,7 +36,7 @@ MODEL=${MODEL:-/scratch-shared/$USER/models/medgemma-27b-it}
 METADATA=${METADATA:-${PROJECT_ROOT}/output/preprocess/shape_512_${SUBSET_NAME}/metadata.csv}
 CONFIG=${CONFIG:-feature_prompts_v2.yaml}
 BATCH_SIZE=${BATCH_SIZE:-32}
-REPEATS=${REPEATS:-0}      # sampled repeats of every row (0 = none; main greedy run is always made)
+REPEATS=${REPEATS:-3}      # sampled repeats of every row (0 = none; main greedy run is always made)
 TEMPERATURE=${TEMPERATURE:-0.7}   # sampling temperature for repeats (greedy is 0)
 TOP_P=${TOP_P:-0.95}
 
